@@ -33,14 +33,22 @@ export default function ProgressHubPage() {
     points: number;
     level: number;
     badgesCount: number;
+    totalBadges: number;
+    unlockedAchievements: number;
+    totalAchievements: number;
     rank: number;
+    totalUsers: number;
   }>({
-    streak: 5,
-    freezeCount: 2,
-    points: 340,
-    level: 2,
-    badgesCount: 8,
-    rank: 14,
+    streak: 0,
+    freezeCount: 0,
+    points: 0,
+    level: 1,
+    badgesCount: 0,
+    totalBadges: 0,
+    unlockedAchievements: 0,
+    totalAchievements: 0,
+    rank: 0,
+    totalUsers: 0,
   });
 
   useEffect(() => {
@@ -48,13 +56,26 @@ export default function ProgressHubPage() {
       apiFetch<any>("/profile/me").catch(() => null),
       apiFetch<any>("/levels/info").catch(() => null),
       apiFetch<any>("/points/balance").catch(() => null),
-    ]).then(([profileData, levelData, pointsData]) => {
-      setUserProgress((prev) => ({
-        ...prev,
-        streak: profileData?.streak || prev.streak,
-        points: pointsData?.balance ?? profileData?.pointsBalance ?? prev.points,
-        level: levelData?.data?.currentLevel || prev.level,
-      }));
+      apiFetch<any>("/dashboard/streak").catch(() => null),
+      apiFetch<any>("/badges/user").catch(() => null),
+      apiFetch<any>("/points/leaderboard/position").catch(() => null),
+      apiFetch<any>("/dashboard/achievements").catch(() => null),
+    ]).then(([profileData, levelData, pointsData, streakData, badgesData, rankData, achievementsData]) => {
+      const achList = Array.isArray(achievementsData?.achievements) ? achievementsData.achievements : [];
+      const unlockedAchCount = achList.filter((a: any) => a.isUnlocked).length;
+
+      setUserProgress({
+        streak: streakData?.currentStreak ?? profileData?.streak ?? 0,
+        freezeCount: streakData?.streakFreezeCount ?? profileData?.streakFreezeCount ?? 0,
+        points: pointsData?.balance ?? streakData?.pointsBalance ?? profileData?.pointsBalance ?? 0,
+        level: levelData?.data?.currentLevel ?? levelData?.data?.currentLevelInfo?.levelNumber ?? 1,
+        badgesCount: badgesData?.unlockedBadges ?? 0,
+        totalBadges: badgesData?.totalBadges ?? 0,
+        unlockedAchievements: unlockedAchCount,
+        totalAchievements: achList.length,
+        rank: rankData?.data?.position ?? 0,
+        totalUsers: rankData?.data?.totalUsers ?? 0,
+      });
     });
   }, []);
 
@@ -214,7 +235,7 @@ export default function ProgressHubPage() {
                     <Trophy className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-500/15 text-amber-400 border border-amber-500/25">
-                    Hệ Thống Mốc
+                    {userProgress.totalAchievements > 0 ? `Đã đạt ${userProgress.unlockedAchievements}/${userProgress.totalAchievements}` : "Hệ Thống Mốc"}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-white">Thành Tích Cá Nhân</h3>
@@ -241,7 +262,7 @@ export default function ProgressHubPage() {
                     <Award className="w-5 h-5" />
                   </div>
                   <span className="px-2.5 py-0.5 rounded-full text-xs font-medium bg-purple-500/15 text-purple-400 border border-purple-500/25">
-                    Bộ Sưu Tập Huy Hiệu
+                    {userProgress.totalBadges > 0 ? `Sở hữu ${userProgress.badgesCount}/${userProgress.totalBadges}` : "Bộ Sưu Tập Huy Hiệu"}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-white">Huy Hiệu Danh Dự (Badges)</h3>
@@ -324,7 +345,14 @@ export default function ProgressHubPage() {
                 <div className="w-10 h-10 rounded-xl bg-yellow-500/15 border border-yellow-500/25 text-yellow-400 flex items-center justify-center mb-3">
                   <Award className="w-5 h-5" />
                 </div>
-                <h3 className="text-lg font-bold text-white">Bảng Xếp Hạng Tuần & Tháng</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-white">Bảng Xếp Hạng Tuần & Tháng</h3>
+                  {userProgress.rank > 0 && (
+                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-yellow-500/15 text-yellow-400 border border-yellow-500/25">
+                      Hạng #{userProgress.rank}{userProgress.totalUsers > 0 ? `/${userProgress.totalUsers}` : ""}
+                    </span>
+                  )}
+                </div>
                 <p className="text-sm text-zinc-400 mt-1.5 leading-relaxed">
                   Đua top cùng hàng nghìn học viên TOEIC trên toàn quốc. Top 3 mỗi tuần nhận huy hiệu độc quyền và hàng trăm điểm thưởng!
                 </p>
