@@ -846,6 +846,15 @@ export class GrammarService {
         where: { categoryId: dto.categoryId },
       });
       if (firstLesson) {
+        const existingProgress = await this.prisma.userGrammarProgress.findUnique({
+          where: {
+            userId_lessonId: {
+              userId,
+              lessonId: firstLesson.id,
+            },
+          },
+        });
+
         await this.prisma.userGrammarProgress.upsert({
           where: {
             userId_lessonId: {
@@ -861,8 +870,8 @@ export class GrammarService {
             lastStudied: new Date(),
           },
           update: {
-            completed: score >= 70,
-            score: Math.max(score, 0),
+            completed: Boolean(existingProgress?.completed) || score >= 70,
+            score: Math.max(existingProgress?.score ?? 0, score),
             lastStudied: new Date(),
           },
         });
