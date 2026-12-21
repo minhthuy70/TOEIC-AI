@@ -33,6 +33,10 @@ export default function AccountHubPage() {
     targetScore?: number;
     createdAt?: string;
   } | null>(null);
+  const [twoFaEnabled, setTwoFaEnabled] = useState<boolean>(false);
+  const [unreadNotifs, setUnreadNotifs] = useState<number>(0);
+  const [schedules, setSchedules] = useState<any[]>([]);
+  const [todayTasksStats, setTodayTasksStats] = useState<{ completed: number; total: number }>({ completed: 0, total: 0 });
 
   useEffect(() => {
     const stored = localStorage.getItem("user");
@@ -41,11 +45,29 @@ export default function AccountHubPage() {
         setUser(JSON.parse(stored));
       } catch {}
     }
-    apiFetch<any>("/profile/me")
-      .then((res) => {
-        if (res) setUser((prev) => ({ ...prev, ...res }));
-      })
-      .catch(() => {});
+    Promise.all([
+      apiFetch<any>("/profile/me").catch(() => null),
+      apiFetch<any>("/security/2fa/status").catch(() => null),
+      apiFetch<any>("/notifications?unreadOnly=true").catch(() => null),
+      apiFetch<any>("/dashboard/schedule").catch(() => null),
+      apiFetch<any>("/dashboard/planner/tasks").catch(() => null),
+    ]).then(([profileRes, twoFaRes, notifRes, scheduleRes, tasksRes]) => {
+      if (profileRes) setUser((prev) => ({ ...prev, ...profileRes }));
+      if (twoFaRes) setTwoFaEnabled(Boolean(twoFaRes.isEnabled));
+      if (notifRes) {
+        const count = Array.isArray(notifRes.notifications)
+          ? notifRes.notifications.length
+          : (typeof notifRes.unreadCount === "number" ? notifRes.unreadCount : 0);
+        setUnreadNotifs(count);
+      }
+      if (Array.isArray(scheduleRes?.schedules)) {
+        setSchedules(scheduleRes.schedules);
+      }
+      if (Array.isArray(tasksRes?.tasks)) {
+        const completed = tasksRes.tasks.filter((t: any) => t.completed || t.isCompleted).length;
+        setTodayTasksStats({ completed, total: tasksRes.tasks.length });
+      }
+    });
   }, []);
 
   return (
@@ -127,6 +149,11 @@ export default function AccountHubPage() {
         >
           <Bell className="w-4 h-4" />
           <span>Thông báo</span>
+          {unreadNotifs > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-white/20 text-white">
+              {unreadNotifs}
+            </span>
+          )}
         </button>
 
         <button
@@ -249,6 +276,9 @@ export default function AccountHubPage() {
               <div className="flex items-center gap-2 mb-2">
                 <ShieldCheck className="w-5 h-5 text-emerald-400" />
                 <h3 className="text-lg font-bold text-white">Trung Tâm Bảo Mật & Xác Thực 2 Lớp (2FA)</h3>
+                <span className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${twoFaEnabled ? "bg-emerald-500/15 text-emerald-400 border-emerald-500/30" : "bg-amber-500/15 text-amber-400 border-amber-500/30"}`}>
+                  {twoFaEnabled ? "2FA Đã bật" : "2FA Chưa bật"}
+                </span>
               </div>
               <p className="text-sm text-zinc-400 leading-relaxed max-w-xl">
                 Bảo vệ tài khoản với mật khẩu mạnh, mã QR Google Authenticator 2FA, lịch sử đăng nhập thiết bị và tự động đăng xuất phiên không hoạt động.
@@ -326,7 +356,12 @@ export default function AccountHubPage() {
                 <div className="w-10 h-10 rounded-xl bg-blue-600/15 border border-blue-600/25 text-blue-400 flex items-center justify-center mb-3">
                   <Calendar className="w-5 h-5" />
                 </div>
-                <h3 className="text-lg font-bold text-white">Thời Gian Biểu Học Tập</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-white">Thời Gian Biểu Học Tập</h3>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-blue-500/15 text-blue-400 border border-blue-500/30">
+                    {schedules.length} buổi/tuần
+                  </span>
+                </div>
                 <p className="text-sm text-zinc-400 mt-1.5 leading-relaxed">
                   Lập lịch học các ngày trong tuần: Thứ 2 học Nghe Part 1-2, Thứ 4 luyện Từ vựng, Thứ 7 thi thử Full Test.
                 </p>
@@ -348,7 +383,12 @@ export default function AccountHubPage() {
                 <div className="w-10 h-10 rounded-xl bg-emerald-600/15 border border-emerald-600/25 text-emerald-400 flex items-center justify-center mb-3">
                   <ListTodo className="w-5 h-5" />
                 </div>
-                <h3 className="text-lg font-bold text-white">Kế Hoạch & Đồng Bộ Lịch</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-lg font-bold text-white">Kế Hoạch & Đồng Bộ Lịch</h3>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    Hôm nay: {todayTasksStats.completed}/{todayTasksStats.total} việc
+                  </span>
+                </div>
                 <p className="text-sm text-zinc-400 mt-1.5 leading-relaxed">
                   Quản lý to-do list việc cần làm trong ngày và xuất lịch học đồng bộ trực tiếp với Google Calendar / Apple iCal.
                 </p>
