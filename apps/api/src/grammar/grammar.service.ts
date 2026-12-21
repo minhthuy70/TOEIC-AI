@@ -6,6 +6,8 @@ import {
 import { PrismaService } from "../prisma/prisma.service";
 import { PointsService } from "../points/points.service";
 import { LevelsService } from "../levels/levels.service";
+import { ErrorTrackingService } from "../error-tracking/error-tracking.service";
+import { DashboardService } from "../dashboard/dashboard.service";
 import { CompleteLessonDto } from "./dto/complete-lesson.dto";
 import { StartExerciseDto, SubmitExerciseDto } from "./dto/exercise.dto";
 
@@ -15,6 +17,8 @@ export class GrammarService {
     private readonly prisma: PrismaService,
     private readonly pointsService: PointsService,
     private readonly levelsService: LevelsService,
+    private readonly errorTrackingService: ErrorTrackingService,
+    private readonly dashboardService: DashboardService,
   ) {}
 
   // =====================================================
@@ -807,7 +811,7 @@ export class GrammarService {
 
       const resultItem = {
         questionId: q.id,
-        questionText: q.question_text,
+        questionText: q.question_text ?? undefined,
         selectedOptionId: ans.optionId,
         selectedLabel: selectedOpt?.option_label || "",
         selectedText: selectedOpt?.option_text || "",
@@ -865,6 +869,70 @@ export class GrammarService {
       }
     }
 
+    // Award points & XP for grammar exercise completion
+    let pointsAwarded = 0;
+    let xpAwarded = 0;
+    try {
+      for (let i = 0; i < correctCount; i++) {
+        const p = await this.pointsService.awardPoints(
+          userId,
+          "practice_correct",
+          "grammar_exercise",
+          dto.categoryId || 0
+        );
+        pointsAwarded += p?.points || 2;
+      }
+      if (totalQuestions > 0) {
+        const pComplete = await this.pointsService.awardPoints(
+          userId,
+          "practice_complete",
+          "grammar_exercise",
+          dto.categoryId || 0
+        );
+        pointsAwarded += pComplete?.points || 10;
+
+        const xpRes = await this.levelsService.awardXp(
+          userId,
+          "practice_complete",
+          "grammar_exercise",
+          dto.categoryId || 0
+        );
+        xpAwarded += xpRes?.xp || 25;
+      }
+    } catch (e) {
+      console.error("Lỗi cộng điểm/XP bài tập ngữ pháp:", e);
+    }
+
+    // Auto-capture incorrect grammar questions to Error Log
+    for (const item of incorrectQuestions) {
+      const q = questionMap.get(item.questionId);
+      if (!q) continue;
+      try {
+        await this.errorTrackingService.addErrorLog(userId, {
+          questionId: q.id,
+          questionText: q.question_text ?? undefined,
+          passage: q.question_groups?.passage ?? undefined,
+          part: q.question_groups?.part ?? 5,
+          options: q.options.map((o: any) => ({ label: o.option_label, text: o.option_text })),
+          userAnswer: item.selectedLabel || undefined,
+          correctAnswer: item.correctLabel || q.correct_answer || "A",
+          explanation: item.explanation,
+          errorType: "grammar",
+        });
+      } catch (e) {
+        console.error("Lỗi lưu câu sai ngữ pháp vào Error Log:", e);
+      }
+    }
+
+    // Sync streak on UserProfile
+    let currentStreak = 0;
+    try {
+      const streakRes = await this.dashboardService.syncStreak(userId);
+      currentStreak = streakRes.currentStreak;
+    } catch (e) {
+      console.error("Lỗi đồng bộ streak ngữ pháp:", e);
+    }
+
     return {
       success: true,
       totalQuestions,
@@ -873,6 +941,9 @@ export class GrammarService {
       score,
       accuracy,
       durationSeconds: dto.durationSeconds || 0,
+      pointsAwarded,
+      xpAwarded,
+      currentStreak,
       results,
       incorrectQuestions,
     };
