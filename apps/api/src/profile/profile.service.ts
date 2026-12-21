@@ -1234,56 +1234,158 @@ async uploadAvatar(userId: number, file: any) {
   }
 
   async getWidgetsData(userId: number) {
+    const now = new Date();
     const today = new Date();
     today.setHours(0, 0, 0, 0);
 
-    const [todaySessions, goals] = await Promise.all([
+    const sevenDaysAgo = new Date(today);
+    sevenDaysAgo.setDate(today.getDate() - 6);
+
+    const [
+      profile,
+      todaySessions,
+      vocabTodayCount,
+      vocabDueCount,
+      grammarCompletedCount,
+      totalGrammarCount,
+      listeningCompletedCount,
+      totalListeningCount,
+      nextVocabReview,
+      recentSessions,
+      recentVocab,
+      recentReading,
+      recentListening,
+    ] = await Promise.all([
+      this.prisma.userProfile.findUnique({
+        where: { userId },
+        select: {
+          streak: true,
+          longestStreak: true,
+          streakFreezeCount: true,
+          dailyStudyTime: true,
+        },
+      }),
       this.prisma.practice_sessions.findMany({
         where: {
           user_id: userId,
           created_at: { gte: today },
         },
       }),
-      this.prisma.goal.findMany({
-        where: { userId },
+      this.prisma.userVocabularyProgress.count({
+        where: {
+          userId,
+          learnedAt: { gte: today },
+        },
+      }),
+      this.prisma.userVocabularyProgress.count({
+        where: {
+          userId,
+          status: { not: "MASTERED" },
+          nextReview: { lte: now },
+        },
+      }),
+      this.prisma.userGrammarProgress.count({
+        where: { userId, completed: true },
+      }),
+      this.prisma.grammarLesson.count(),
+      this.prisma.user_listening_progress.count({
+        where: { user_id: userId, completed: true },
+      }),
+      this.prisma.listening_lessons.count(),
+      this.prisma.userVocabularyProgress.findFirst({
+        where: {
+          userId,
+          status: { not: "MASTERED" },
+          nextReview: { gt: now },
+        },
+        orderBy: { nextReview: "asc" },
+        select: { nextReview: true },
+      }),
+      this.prisma.practice_sessions.findMany({
+        where: { user_id: userId, created_at: { gte: sevenDaysAgo } },
+        select: { created_at: true },
+      }),
+      this.prisma.userVocabularyProgress.findMany({
+        where: { userId, learnedAt: { gte: sevenDaysAgo } },
+        select: { learnedAt: true },
+      }),
+      this.prisma.user_reading_progress.findMany({
+        where: { user_id: userId, completed: true, last_studied: { gte: sevenDaysAgo } },
+        select: { last_studied: true },
+      }),
+      this.prisma.user_listening_progress.findMany({
+        where: { user_id: userId, completed: true, last_studied: { gte: sevenDaysAgo } },
+        select: { last_studied: true },
       }),
     ]);
 
     const totalQuestionsDone = todaySessions.reduce((acc, s) => acc + (s.question_count || 0), 0);
-    const studyMinutes = Math.min(60, Math.round(totalQuestionsDone * 1.5) || 25);
+    const studyMinutes = Math.round(totalQuestionsDone * 1.5) + vocabTodayCount;
+    const targetVocab = 20;
+    const targetMinutes = profile?.dailyStudyTime || 30;
+    const percentage = Math.min(
+      100,
+      Math.round(
+        ((Math.min(vocabTodayCount, targetVocab) / targetVocab) * 0.5 +
+          (Math.min(studyMinutes, targetMinutes) / targetMinutes) * 0.5) *
+          100
+      )
+    );
+
+    const activeDateKeys = new Set<string>();
+    const addDateKey = (d: Date | null | undefined) => {
+      if (!d) return;
+      const dt = new Date(d);
+      activeDateKeys.add(`${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}`);
+    };
+    recentSessions.forEach((s) => addDateKey(s.created_at));
+    recentVocab.forEach((v) => addDateKey(v.learnedAt));
+    recentReading.forEach((r) => addDateKey(r.last_studied));
+    recentListening.forEach((l) => addDateKey(l.last_studied));
+
+    const DAY_LABELS = ["CN", "T2", "T3", "T4", "T5", "T6", "T7"];
+    const weekHistory: Array<{ day: string; completed: boolean }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = new Date(today);
+      d.setDate(today.getDate() - i);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      weekHistory.push({
+        day: DAY_LABELS[d.getDay()],
+        completed: activeDateKeys.has(key),
+      });
+    }
+
+    const todayKey = `${today.getFullYear()}-${today.getMonth()}-${today.getDate()}`;
+    const grammarDue = Math.max(0, totalGrammarCount - grammarCompletedCount);
+    const listeningDue = Math.max(0, totalListeningCount - listeningCompletedCount);
+    const nextReviewInHours = nextVocabReview?.nextReview
+      ? Math.max(1, Math.round((new Date(nextVocabReview.nextReview).getTime() - now.getTime()) / 3600000))
+      : 0;
 
     return {
       success: true,
       data: {
         dailyProgress: {
-          completedVocab: 16,
-          targetVocab: 20,
+          completedVocab: vocabTodayCount,
+          targetVocab,
           studyMinutes,
-          targetMinutes: 30,
-          percentage: Math.round(((16 / 20) * 0.5 + (studyMinutes / 30) * 0.5) * 100),
-          lastUpdated: new Date().toISOString(),
+          targetMinutes,
+          percentage,
+          lastUpdated: now.toISOString(),
         },
         streak: {
-          currentStreak: 14,
-          longestStreak: 28,
-          freezeCount: 2,
-          todayCompleted: true,
-          weekHistory: [
-            { day: "T2", completed: true },
-            { day: "T3", completed: true },
-            { day: "T4", completed: true },
-            { day: "T5", completed: true },
-            { day: "T6", completed: true },
-            { day: "T7", completed: true },
-            { day: "CN", completed: true },
-          ],
+          currentStreak: profile?.streak ?? 0,
+          longestStreak: profile?.longestStreak ?? 0,
+          freezeCount: profile?.streakFreezeCount ?? 0,
+          todayCompleted: activeDateKeys.has(todayKey),
+          weekHistory,
         },
         reviewDue: {
-          vocabDue: 22,
-          grammarDue: 5,
-          listeningDue: 3,
-          totalDue: 30,
-          nextReviewInHours: 2,
+          vocabDue: vocabDueCount,
+          grammarDue,
+          listeningDue,
+          totalDue: vocabDueCount + grammarDue + listeningDue,
+          nextReviewInHours,
         },
         quickActions: [
           {
@@ -1296,10 +1398,10 @@ async uploadAvatar(userId: number, file: any) {
           },
           {
             id: "action-vocab-review",
-            title: "Ôn 20 Thẻ Từ Vựng",
+            title: vocabDueCount > 0 ? `Ôn ${Math.min(vocabDueCount, 20)} Thẻ Từ Vựng` : "Học Từ Vựng Mới",
             category: "SRS Flashcard",
             href: "/dashboard/vocabulary",
-            badge: "Đến hạn",
+            badge: vocabDueCount > 0 ? `${vocabDueCount} đến hạn` : "Sẵn sàng",
             icon: "BookA",
           },
           {
