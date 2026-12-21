@@ -221,4 +221,29 @@ export async function bulkResetVocabularyProgress(
 
 export async function getVocabularyStatistics() {
   return apiFetch<VocabularyStatisticsResponse>("/vocabulary/statistics");
-}
+}
+// ======================================================
+// Quick Dictionary Search
+// ======================================================
+
+export async function quickSearchVocabulary(q: string, limit = 8) {
+  const encoded = encodeURIComponent(q.trim());
+  return apiFetch<{
+    success: boolean;
+    query: string;
+    total: number;
+    items: Array<{
+      id: number;
+      english: string;
+      type?: string;
+      vietnamese?: string;
+      pronounce?: string;
+      example?: string;
+      exampleVietnamese?: string;
+      audioUrl?: string;
+      topic?: string;
+      stage: number;
+      status: string;
+    }>;
+  }>(`/vocabulary/search?q=${encoded}&limit=${limit}`);
+}

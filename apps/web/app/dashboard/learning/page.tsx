@@ -21,8 +21,11 @@ import {
   Zap,
   Target,
   FileCode2,
+  Search,
+  Volume2,
 } from "lucide-react";
 import { apiFetch } from "@/lib/api";
+import { quickSearchVocabulary } from "@/services/vocabulary";
 
 type LearningTab = "vocabulary" | "grammar";
 
@@ -34,10 +37,10 @@ export default function LearningHubPage() {
     masteredCount: number;
     dueCount: number;
   }>({
-    totalWords: 600,
-    reviewedCount: 142,
-    masteredCount: 86,
-    dueCount: 18,
+    totalWords: 0,
+    reviewedCount: 0,
+    masteredCount: 0,
+    dueCount: 0,
   });
 
   const [grammarStats, setGrammarStats] = useState<{
@@ -45,21 +48,24 @@ export default function LearningHubPage() {
     completedTopics: number;
     totalExercises: number;
   }>({
-    totalTopics: 24,
-    completedTopics: 10,
-    totalExercises: 350,
+    totalTopics: 0,
+    completedTopics: 0,
+    totalExercises: 0,
   });
 
+  const [dictQuery, setDictQuery] = useState("");
+  const [dictResults, setDictResults] = useState<any[]>([]);
+  const [dictSearching, setDictSearching] = useState(false);
+
   useEffect(() => {
-    // Load dynamic statistics if available
     apiFetch<any>("/vocabulary/dashboard")
       .then((res) => {
         if (res && res.stats) {
           setVocabStats({
-            totalWords: res.stats.totalWords || 600,
-            reviewedCount: res.stats.learningWords || 142,
-            masteredCount: res.stats.masteredWords || 86,
-            dueCount: res.stats.dueReviews || 18,
+            totalWords: res.stats.totalWords ?? 0,
+            reviewedCount: res.stats.learningWords ?? 0,
+            masteredCount: res.stats.masteredWords ?? 0,
+            dueCount: res.stats.dueReviews ?? 0,
           });
         }
       })
@@ -69,14 +75,36 @@ export default function LearningHubPage() {
       .then((res) => {
         if (res) {
           setGrammarStats({
-            totalTopics: res.totalCategories || 24,
-            completedTopics: res.completedLessons || 10,
-            totalExercises: res.totalExercises || 350,
+            totalTopics: res.totalCategories ?? 0,
+            completedTopics: res.completedLessons ?? 0,
+            totalExercises: res.totalExercises ?? 0,
           });
         }
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    const trimmed = dictQuery.trim();
+    if (!trimmed) {
+      setDictResults([]);
+      return;
+    }
+    const timer = setTimeout(async () => {
+      try {
+        setDictSearching(true);
+        const res = await quickSearchVocabulary(trimmed, 6);
+        if (res?.success) {
+          setDictResults(res.items || []);
+        }
+      } catch {
+        setDictResults([]);
+      } finally {
+        setDictSearching(false);
+      }
+    }, 280);
+    return () => clearTimeout(timer);
+  }, [dictQuery]);
 
   return (
     <div className="space-y-6 animate-fade-in w-full pb-12">
@@ -179,6 +207,54 @@ export default function LearningHubPage() {
               <p className="text-2xl font-bold text-red-400">{vocabStats.dueCount}</p>
               <p className="text-[11px] text-zinc-500 mt-1">Đến hạn Spaced Repetition</p>
             </div>
+          </div>
+
+          {/* Quick Dictionary Lookup */}
+          <div className="bg-[#121218] border border-zinc-800/70 rounded-2xl p-4 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Search className="w-4 h-4 text-red-400" />
+                <span className="text-sm font-semibold text-white">Tra cứu nhanh từ điển TOEIC</span>
+              </div>
+              {dictSearching && <span className="text-xs text-zinc-400">Đang tìm...</span>}
+            </div>
+            <input
+              type="text"
+              value={dictQuery}
+              onChange={(e) => setDictQuery(e.target.value)}
+              placeholder="Nhập từ tiếng Anh, nghĩa tiếng Việt hoặc chủ đề (vd: contract, hợp đồng)..."
+              className="w-full rounded-xl bg-zinc-900/90 border border-zinc-800 px-3.5 py-2 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-red-500/60"
+            />
+            {dictQuery.trim() && !dictSearching && dictResults.length === 0 && (
+              <p className="text-xs text-zinc-500 px-1">Không tìm thấy từ vựng phù hợp với "{dictQuery}".</p>
+            )}
+            {dictResults.length > 0 && (
+              <div className="grid sm:grid-cols-2 gap-2 pt-1">
+                {dictResults.map((item) => (
+                  <div key={item.id} className="rounded-xl border border-zinc-800/80 bg-zinc-900/60 p-3 flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-bold text-white text-sm">{item.english}</span>
+                        {item.pronounce && <span className="text-xs text-zinc-400">{item.pronounce}</span>}
+                        {item.type && <span className="text-[10px] px-1.5 py-0.5 rounded bg-zinc-800 text-zinc-300">{item.type}</span>}
+                      </div>
+                      <p className="text-xs text-emerald-400 mt-1">{item.vietnamese}</p>
+                      {item.topic && <p className="text-[11px] text-zinc-500 mt-0.5">{item.topic}</p>}
+                    </div>
+                    {item.audioUrl && (
+                      <button
+                        type="button"
+                        onClick={() => new Audio(item.audioUrl).play().catch(() => {})}
+                        title="Nghe phát âm"
+                        className="p-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 text-zinc-300 shrink-0"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Action Hub Cards */}
