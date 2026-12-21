@@ -257,6 +257,9 @@ export interface GrammarExerciseSubmitResult {
   score: number;
   accuracy: number;
   durationSeconds: number;
+  pointsAwarded?: number;
+  xpAwarded?: number;
+  currentStreak?: number;
   results: GrammarExerciseResultItem[];
   incorrectQuestions: GrammarExerciseResultItem[];
 }

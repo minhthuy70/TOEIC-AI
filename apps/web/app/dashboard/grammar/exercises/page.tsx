@@ -39,6 +39,9 @@ import {
   Loader2,
   FileText,
   Search,
+  Sparkles,
+  Award,
+  Flame,
 } from "lucide-react";
 
 type ScreenState = "config" | "exercise" | "summary";
@@ -771,6 +774,30 @@ export default function GrammarExercisesPage() {
               </button>
             </div>
           </div>
+
+          {/* Rewards Badges */}
+          {((result.pointsAwarded ?? 0) > 0 || (result.xpAwarded ?? 0) > 0 || (result.currentStreak ?? 0) > 0) && (
+            <div className="flex flex-wrap items-center gap-2.5">
+              {(result.pointsAwarded ?? 0) > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/25 text-amber-400 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>+{result.pointsAwarded} Điểm thưởng</span>
+                </div>
+              )}
+              {(result.xpAwarded ?? 0) > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-purple-500/10 border border-purple-500/25 text-purple-400 text-xs font-bold">
+                  <Award className="w-3.5 h-3.5" />
+                  <span>+{result.xpAwarded} XP</span>
+                </div>
+              )}
+              {(result.currentStreak ?? 0) > 0 && (
+                <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-orange-500/10 border border-orange-500/25 text-orange-400 text-xs font-bold">
+                  <Flame className="w-3.5 h-3.5" />
+                  <span>Chuỗi {result.currentStreak} ngày</span>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* 4 Stat Cards */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 pt-2">
