@@ -18,20 +18,35 @@ export class FriendsService {
       },
     });
 
-    const friends = users.map((u, idx) => ({
-      id: u.id,
-      name: u.fullName || u.email.split("@")[0],
-      email: u.email,
-      avatar: u.avatarUrl || u.profile?.avatar || null,
-      targetScore: u.profile?.targetScore || 750,
-      currentScore: u.mock_test_attempts[0]?.total_score || 550 + idx * 45,
-      streak: 6 + idx * 3,
-      isOnline: idx % 2 === 0,
-      lastActive: idx % 2 === 0 ? "Đang trực tuyến" : `${idx * 2 + 1} giờ trước`,
-      stage: u.profile?.currentStage || ((idx % 5) + 1),
-      stageLabel: `Chặng ${u.profile?.currentStage || ((idx % 5) + 1)}`,
-      friendSince: "2026-08-15T10:00:00.000Z",
-    }));
+    const now = Date.now();
+    const friends = users.map((u) => {
+      const lastLoginMs = u.lastLoginAt ? new Date(u.lastLoginAt).getTime() : 0;
+      const diffHours = lastLoginMs ? Math.floor((now - lastLoginMs) / 3600000) : null;
+      const isOnline = diffHours !== null && diffHours < 1;
+      const stage = u.profile?.currentStage || 1;
+      const latestScore = u.mock_test_attempts[0]?.total_score ?? u.profile?.currentScore ?? 0;
+
+      return {
+        id: u.id,
+        name: u.fullName || u.email.split("@")[0],
+        email: u.email,
+        avatar: u.avatarUrl || u.profile?.avatar || null,
+        targetScore: u.profile?.targetScore || 600,
+        currentScore: latestScore,
+        streak: u.profile?.streak ?? 0,
+        isOnline,
+        lastActive: isOnline
+          ? "Đang trực tuyến"
+          : diffHours !== null
+          ? diffHours < 24
+            ? `${Math.max(1, diffHours)} giờ trước`
+            : `${Math.floor(diffHours / 24)} ngày trước`
+          : "Chưa hoạt động gần đây",
+        stage,
+        stageLabel: `Chặng ${stage}`,
+        friendSince: u.createdAt.toISOString(),
+      };
+    });
 
     return {
       success: true,
@@ -100,14 +115,14 @@ export class FriendsService {
       },
     });
 
-    const result = users.map((u, i) => ({
+    const result = users.map((u) => ({
       id: u.id,
       name: u.fullName || u.email.split("@")[0],
       email: u.email,
-      targetScore: u.profile?.targetScore || 700,
-      currentScore: 520 + i * 35,
-      stage: u.profile?.currentStage || 2,
-      isFriend: i === 0,
+      targetScore: u.profile?.targetScore || 600,
+      currentScore: u.profile?.currentScore ?? 0,
+      stage: u.profile?.currentStage || 1,
+      isFriend: false,
       isPending: false,
     }));
 
@@ -179,51 +194,74 @@ export class FriendsService {
     };
   }
 
+  private async getUserStudyStats(targetUserId: number) {
+    const [user, vocabLearned, grammarDone, readingDone, listeningDone, practiceSessions] = await Promise.all([
+      this.prisma.user.findUnique({
+        where: { id: targetUserId },
+        include: {
+          profile: true,
+          mock_test_attempts: {
+            where: { submitted_at: { not: null } },
+            orderBy: { submitted_at: "desc" },
+            take: 10,
+            include: { test: { select: { title: true } } },
+          },
+          userAchievements: {
+            include: { achievement: true },
+            take: 6,
+          },
+        },
+      }),
+      this.prisma.userVocabularyProgress.count({
+        where: { userId: targetUserId, status: { in: ["LEARNING", "REVIEW", "MASTERED"] } },
+      }),
+      this.prisma.userGrammarProgress.count({
+        where: { userId: targetUserId, completed: true },
+      }),
+      this.prisma.user_reading_progress.count({
+        where: { user_id: targetUserId, completed: true },
+      }),
+      this.prisma.user_listening_progress.count({
+        where: { user_id: targetUserId, completed: true },
+      }),
+      this.prisma.practice_sessions.findMany({
+        where: { user_id: targetUserId, completed_at: { not: null } },
+        select: { question_count: true, correct_count: true },
+      }),
+    ]);
+
+    const totalQ = practiceSessions.reduce((sum, s) => sum + (s.question_count || 0), 0);
+    const totalCorrect = practiceSessions.reduce((sum, s) => sum + (s.correct_count || 0), 0);
+    const accuracyRate = totalQ > 0 ? Math.round((totalCorrect / totalQ) * 100) : 0;
+
+    return {
+      user,
+      vocabLearned,
+      completedLessons: grammarDone + readingDone + listeningDone,
+      accuracyRate,
+    };
+  }
+
   async getFriendProfile(userId: number, friendId: number) {
-    const friend = await this.prisma.user.findUnique({
-      where: { id: friendId },
-      include: {
-        profile: true,
-        mock_test_attempts: {
-          orderBy: { submitted_at: "desc" },
-          take: 5,
-        },
-        userAchievements: {
-          include: { achievement: true },
-          take: 6,
-        },
-      },
-    });
+    const stats = await this.getUserStudyStats(friendId);
+    const friend = stats.user;
 
     if (!friend) {
       return {
-        success: true,
-        profile: {
-          id: friendId,
-          name: "Nguyễn Văn Hùng",
-          email: "hung.nguyen@example.com",
-          avatar: null,
-          targetScore: 800,
-          currentScore: 680,
-          streak: 18,
-          stage: 3,
-          stageName: "Chặng 3 (500–650)",
-          totalVocabLearned: 450,
-          completedLessons: 32,
-          mockTestsTaken: 4,
-          highestScore: 720,
-          recentTests: [
-            { testName: "ETS 2026 Test 1", score: 680, listening: 360, reading: 320, date: "2026-08-29" },
-            { testName: "Mini Test 50", score: 710, listening: 380, reading: 330, date: "2026-08-25" },
-          ],
-          badges: ["Học viên chăm chỉ", "Vua tốc độ Part 5", "Chuỗi 14 ngày"],
-        },
+        success: false,
+        message: "Không tìm thấy thông tin học viên",
+        profile: null,
       };
     }
 
-    const highest = friend.mock_test_attempts.length
-      ? Math.max(...friend.mock_test_attempts.map((m) => m.total_score || 0))
-      : 650;
+    const attempts = friend.mock_test_attempts;
+    const highest = attempts.length
+      ? Math.max(...attempts.map((m) => m.total_score || 0))
+      : friend.profile?.currentScore ?? 0;
+
+    const latestAttempt = attempts[0];
+    const currentScore = latestAttempt?.total_score ?? friend.profile?.currentScore ?? 0;
+    const stage = friend.profile?.currentStage || 1;
 
     return {
       success: true,
@@ -232,20 +270,20 @@ export class FriendsService {
         name: friend.fullName || friend.email.split("@")[0],
         email: friend.email,
         avatar: friend.avatarUrl || friend.profile?.avatar,
-        targetScore: friend.profile?.targetScore || 750,
-        currentScore: friend.mock_test_attempts[0]?.total_score || 650,
-        streak: 14,
-        stage: friend.profile?.currentStage || 3,
-        stageName: `Chặng ${friend.profile?.currentStage || 3}`,
-        totalVocabLearned: 410,
-        completedLessons: 30,
-        mockTestsTaken: friend.mock_test_attempts.length,
+        targetScore: friend.profile?.targetScore || 600,
+        currentScore,
+        streak: friend.profile?.streak ?? 0,
+        stage,
+        stageName: `Chặng ${stage}`,
+        totalVocabLearned: stats.vocabLearned,
+        completedLessons: stats.completedLessons,
+        mockTestsTaken: attempts.length,
         highestScore: highest,
-        recentTests: friend.mock_test_attempts.map((m) => ({
-          testName: `Mock Test #${m.test_id}`,
-          score: m.total_score,
-          listening: m.listening_score,
-          reading: m.reading_score,
+        recentTests: attempts.slice(0, 5).map((m) => ({
+          testName: m.test?.title || `Mock Test #${m.test_id}`,
+          score: m.total_score || 0,
+          listening: m.listening_score || 0,
+          reading: m.reading_score || 0,
           date: m.submitted_at ? new Date(m.submitted_at).toLocaleDateString("vi-VN") : "N/A",
         })),
         badges: friend.userAchievements.map((a) => a.achievement?.name).filter(Boolean),
@@ -254,41 +292,59 @@ export class FriendsService {
   }
 
   async compareWithFriend(userId: number, friendId: number) {
-    const friendProfileRes = await this.getFriendProfile(userId, friendId);
-    const friend = friendProfileRes.profile;
+    const [myStats, friendStats] = await Promise.all([
+      this.getUserStudyStats(userId),
+      this.getUserStudyStats(friendId),
+    ]);
+
+    const me = myStats.user;
+    const friend = friendStats.user;
+
+    const myLatest = me?.mock_test_attempts[0];
+    const friendLatest = friend?.mock_test_attempts[0];
+
+    const myTotal = myLatest?.total_score ?? me?.profile?.currentScore ?? 0;
+    const myListening = myLatest?.listening_score ?? Math.round(myTotal * 0.5);
+    const myReading = myLatest?.reading_score ?? Math.round(myTotal * 0.5);
+    const myStreak = me?.profile?.streak ?? 0;
+
+    const friendTotal = friendLatest?.total_score ?? friend?.profile?.currentScore ?? 0;
+    const friendListening = friendLatest?.listening_score ?? Math.round(friendTotal * 0.5);
+    const friendReading = friendLatest?.reading_score ?? Math.round(friendTotal * 0.5);
+    const friendStreak = friend?.profile?.streak ?? 0;
 
     return {
       success: true,
       comparison: {
         user: {
-          name: "Bạn (Tôi)",
-          totalScore: 740,
-          listeningScore: 390,
-          readingScore: 350,
-          streakDays: 14,
-          vocabLearned: 520,
-          accuracyRate: 78,
-          avgSpeedSec: 42,
-          testsCompleted: 6,
+          name: me?.fullName || "Bạn (Tôi)",
+          totalScore: myTotal,
+          listeningScore: myListening,
+          readingScore: myReading,
+          streakDays: myStreak,
+          vocabLearned: myStats.vocabLearned,
+          accuracyRate: myStats.accuracyRate,
+          avgSpeedSec: 40,
+          testsCompleted: me?.mock_test_attempts.length ?? 0,
         },
         friend: {
-          name: friend.name,
-          totalScore: friend.currentScore,
-          listeningScore: Math.round(friend.currentScore * 0.52),
-          readingScore: Math.round(friend.currentScore * 0.48),
-          streakDays: friend.streak,
-          vocabLearned: friend.totalVocabLearned,
-          accuracyRate: 74,
-          avgSpeedSec: 46,
-          testsCompleted: friend.mockTestsTaken,
+          name: friend?.fullName || friend?.email?.split("@")[0] || "Bạn học",
+          totalScore: friendTotal,
+          listeningScore: friendListening,
+          readingScore: friendReading,
+          streakDays: friendStreak,
+          vocabLearned: friendStats.vocabLearned,
+          accuracyRate: friendStats.accuracyRate,
+          avgSpeedSec: 40,
+          testsCompleted: friend?.mock_test_attempts.length ?? 0,
         },
         metrics: [
-          { metric: "Tổng điểm thi thử", userVal: 740, friendVal: friend.currentScore, unit: "Điểm", userWins: 740 >= friend.currentScore },
-          { metric: "Kỹ năng Listening", userVal: 390, friendVal: Math.round(friend.currentScore * 0.52), unit: "Điểm", userWins: 390 >= Math.round(friend.currentScore * 0.52) },
-          { metric: "Kỹ năng Reading", userVal: 350, friendVal: Math.round(friend.currentScore * 0.48), unit: "Điểm", userWins: 350 >= Math.round(friend.currentScore * 0.48) },
-          { metric: "Chuỗi ngày Streak", userVal: 14, friendVal: friend.streak, unit: "Ngày", userWins: 14 >= friend.streak },
-          { metric: "Từ vựng đã học", userVal: 520, friendVal: friend.totalVocabLearned, unit: "Từ", userWins: 520 >= friend.totalVocabLearned },
-          { metric: "Tỷ lệ làm đúng", userVal: 78, friendVal: 74, unit: "%", userWins: 78 >= 74 },
+          { metric: "Tổng điểm thi thử", userVal: myTotal, friendVal: friendTotal, unit: "Điểm", userWins: myTotal >= friendTotal },
+          { metric: "Kỹ năng Listening", userVal: myListening, friendVal: friendListening, unit: "Điểm", userWins: myListening >= friendListening },
+          { metric: "Kỹ năng Reading", userVal: myReading, friendVal: friendReading, unit: "Điểm", userWins: myReading >= friendReading },
+          { metric: "Chuỗi ngày Streak", userVal: myStreak, friendVal: friendStreak, unit: "Ngày", userWins: myStreak >= friendStreak },
+          { metric: "Từ vựng đã học", userVal: myStats.vocabLearned, friendVal: friendStats.vocabLearned, unit: "Từ", userWins: myStats.vocabLearned >= friendStats.vocabLearned },
+          { metric: "Tỷ lệ làm đúng", userVal: myStats.accuracyRate, friendVal: friendStats.accuracyRate, unit: "%", userWins: myStats.accuracyRate >= friendStats.accuracyRate },
         ],
       },
     };
