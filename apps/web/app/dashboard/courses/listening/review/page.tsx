@@ -1126,12 +1126,23 @@ function ListeningReviewContent() {
           )}
 
           {lessons.length === 0 && (
-            <Link
-              href="/dashboard/courses"
-              className="inline-flex mt-6 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-700 transition"
-            >
-              Quay lại Học tập
-            </Link>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <Link
+                href="/dashboard/courses/listening/learn"
+                className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-5 py-3 text-sm font-semibold text-white hover:bg-red-500 transition shadow-lg shadow-red-600/20"
+              >
+                <Headphones className="w-4 h-4" />
+                <span>Học bài Listening đầu tiên</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/dashboard/courses"
+                className="inline-flex items-center gap-2 rounded-xl border border-zinc-700 bg-zinc-800/80 px-5 py-3 text-sm font-semibold text-zinc-200 hover:bg-zinc-700 transition"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                <span>Quay lại Khóa học</span>
+              </Link>
+            </div>
           )}
         </div>
       ) : finished ? (
