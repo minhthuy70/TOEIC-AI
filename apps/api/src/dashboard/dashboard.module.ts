@@ -30,5 +30,6 @@ import { BadgesModule } from "../badges/badges.module";
     ReminderService,
     RecommendationService,
   ],
+  exports: [DashboardService],
 })
 export class DashboardModule {}

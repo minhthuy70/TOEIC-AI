@@ -1492,6 +1492,30 @@ export class DashboardService {
     return streak;
   }
 
+  async syncStreak(userId: number): Promise<{ currentStreak: number; longestStreak: number }> {
+    const profile = await this.prisma.userProfile.findUnique({
+      where: { userId },
+      select: { streak: true, longestStreak: true },
+    });
+    if (!profile) {
+      return { currentStreak: 0, longestStreak: 0 };
+    }
+    const currentStreak = await this.getStreak(userId);
+    const longestStreak = Math.max(profile.longestStreak || 0, currentStreak);
+    const newMultiplier = this.calculateStreakMultiplier(currentStreak);
+
+    await this.prisma.userProfile.update({
+      where: { userId },
+      data: {
+        streak: currentStreak,
+        longestStreak,
+        currentStreakMultiplier: newMultiplier,
+      },
+    });
+
+    return { currentStreak, longestStreak };
+  }
+
   // Streak multiplier calculation
   private calculateStreakMultiplier(streak: number): number {
     const multipliers = {

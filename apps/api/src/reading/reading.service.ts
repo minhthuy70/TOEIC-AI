@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { PointsService } from '../points/points.service';
 import { LevelsService } from '../levels/levels.service';
+import { DashboardService } from '../dashboard/dashboard.service';
 
 @Injectable()
 export class ReadingService {
@@ -14,6 +15,7 @@ export class ReadingService {
     private readonly prisma: PrismaService,
     private readonly pointsService: PointsService,
     private readonly levelsService: LevelsService,
+    private readonly dashboardService: DashboardService,
   ) {}
 
   // =========================================================
@@ -1093,6 +1095,14 @@ export class ReadingService {
       console.error('Lỗi khi cộng điểm/XP Reading:', e);
     }
 
+    let currentStreak = 0;
+    try {
+      const streakRes = await this.dashboardService.syncStreak(userId);
+      currentStreak = streakRes.currentStreak;
+    } catch (e) {
+      console.error('Lỗi khi cập nhật streak Reading:', e);
+    }
+
     // -------------------------------------------------------
     // RESPONSE
     // -------------------------------------------------------
@@ -1119,6 +1129,8 @@ export class ReadingService {
       pointsAwarded,
 
       xpAwarded,
+
+      currentStreak,
     };
   }
 
