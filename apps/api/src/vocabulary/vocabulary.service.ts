@@ -1494,4 +1494,62 @@ const nextReview = new Date();
       totalLearned: allProgress.length
     };
   }
+
+  // =====================================================
+  // Quick Dictionary Search
+  // =====================================================
+
+  async quickSearch(userId: number, q: string, limit = 10) {
+    const keyword = (q || "").trim();
+    if (!keyword) {
+      return { success: true, query: "", total: 0, items: [] };
+    }
+
+    const safeLimit = Math.min(Math.max(Number(limit) || 10, 1), 30);
+
+    const words = await this.prisma.vocabulary.findMany({
+      where: {
+        OR: [
+          { english: { contains: keyword, mode: "insensitive" } },
+          { vietnamese: { contains: keyword, mode: "insensitive" } },
+          { topic: { contains: keyword, mode: "insensitive" } },
+        ],
+      },
+      take: safeLimit,
+      orderBy: { english: "asc" },
+      include: {
+        progresses: {
+          where: { userId },
+          take: 1,
+        },
+      },
+    });
+
+    const items = words.map((w) => {
+      const p = w.progresses[0];
+      return {
+        id: w.id,
+        english: w.english,
+        type: w.type,
+        vietnamese: w.vietnamese,
+        pronounce: w.pronounce,
+        example: w.example,
+        exampleVietnamese: w.exampleVietnamese,
+        audioUrl: w.audioUrl,
+        topic: w.topic,
+        stage: w.stage,
+        status: p?.status ?? "NEW",
+        reviewLevel: p?.reviewLevel ?? 0,
+        notes: p?.notes ?? null,
+        customExample: p?.customExample ?? null,
+      };
+    });
+
+    return {
+      success: true,
+      query: keyword,
+      total: items.length,
+      items,
+    };
+  }
 }

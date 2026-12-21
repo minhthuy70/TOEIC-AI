@@ -186,6 +186,23 @@ today(
   }
 
   // =====================================================
+  // Quick Dictionary Search
+  // =====================================================
+
+  @Get("search")
+  quickSearch(
+    @Request() req,
+    @Query("q") q?: string,
+    @Query("limit") limit?: string,
+  ) {
+    return this.vocabularyService.quickSearch(
+      req.user.userId,
+      q || "",
+      limit ? Number(limit) : 10,
+    );
+  }
+
+  // =====================================================
   // Vocabulary Detail
   // =====================================================
 
