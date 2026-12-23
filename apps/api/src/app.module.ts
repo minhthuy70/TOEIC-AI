@@ -29,6 +29,7 @@ import { StudyGroupsModule } from "./study-groups/study-groups.module";
 import { CalendarModule } from "./calendar/calendar.module";
 import { AnalyticsModule } from "./analytics/analytics.module";
 import { SecurityModule } from "./security/security.module";
+import { AiModule } from "./ai/ai.module";
 
 @Module({
   imports: [
@@ -69,6 +70,7 @@ import { SecurityModule } from "./security/security.module";
     CalendarModule,
     AnalyticsModule,
     SecurityModule,
+    AiModule,
   ],
 })
 export class AppModule {}
