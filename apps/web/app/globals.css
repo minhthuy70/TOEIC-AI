@@ -77,4 +77,99 @@ body {
 .admin-sidebar-scroll::-webkit-scrollbar {
   display: none;
 }
-
+
+/* ───────── Cute Animated AI Companions (Bottom-Right Mascots) ───────── */
+
+@keyframes aiPatrolBella {
+  0%   { transform: translateX(0px) scaleX(1); }
+  45%  { transform: translateX(-62px) scaleX(1); }
+  50%  { transform: translateX(-62px) scaleX(-1); }
+  95%  { transform: translateX(0px) scaleX(-1); }
+  100% { transform: translateX(0px) scaleX(1); }
+}
+
+@keyframes aiPatrolMochi {
+  0%   { transform: translateX(0px) scaleX(1); }
+  45%  { transform: translateX(-58px) scaleX(1); }
+  50%  { transform: translateX(-58px) scaleX(-1); }
+  95%  { transform: translateX(0px) scaleX(-1); }
+  100% { transform: translateX(0px) scaleX(1); }
+}
+
+@keyframes aiRunHop {
+  0%, 100% { transform: translateY(0px) rotate(0deg); }
+  25%      { transform: translateY(-6px) rotate(-3deg); }
+  50%      { transform: translateY(0px) rotate(0deg); }
+  75%      { transform: translateY(-5px) rotate(3deg); }
+}
+
+@keyframes aiLegSwingA {
+  0%, 100% { transform: rotate(-22deg); }
+  50%      { transform: rotate(24deg); }
+}
+
+@keyframes aiLegSwingB {
+  0%, 100% { transform: rotate(24deg); }
+  50%      { transform: rotate(-22deg); }
+}
+
+@keyframes aiEarWiggle {
+  0%, 100% { transform: rotate(0deg); }
+  30%      { transform: rotate(-8deg); }
+  60%      { transform: rotate(8deg); }
+}
+
+@keyframes aiEyeBlink {
+  0%, 44%, 48%, 100% { transform: scaleY(1); }
+  46%                { transform: scaleY(0.12); }
+}
+
+@keyframes aiSpeechPop {
+  0%   { opacity: 0; transform: translateY(6px) scale(0.92); }
+  100% { opacity: 1; transform: translateY(0px) scale(1); }
+}
+
+.ai-patrol-bella {
+  animation: aiPatrolBella 9s ease-in-out infinite;
+}
+
+.ai-patrol-mochi {
+  animation: aiPatrolMochi 9s ease-in-out 0.35s infinite;
+}
+
+.ai-stage:hover .ai-patrol-bella,
+.ai-stage:hover .ai-patrol-mochi {
+  animation-play-state: paused;
+}
+
+.ai-run-hop {
+  animation: aiRunHop 0.58s ease-in-out infinite;
+}
+
+.ai-leg-a {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: aiLegSwingA 0.34s ease-in-out infinite;
+}
+
+.ai-leg-b {
+  transform-box: fill-box;
+  transform-origin: top center;
+  animation: aiLegSwingB 0.34s ease-in-out infinite;
+}
+
+.ai-ear-wiggle {
+  transform-box: fill-box;
+  transform-origin: bottom center;
+  animation: aiEarWiggle 1.8s ease-in-out infinite;
+}
+
+.ai-eye-blink {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: aiEyeBlink 4.2s ease-in-out infinite;
+}
+
+.ai-speech-pop {
+  animation: aiSpeechPop 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
