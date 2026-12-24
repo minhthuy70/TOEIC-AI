@@ -112,19 +112,40 @@ export class LevelsService {
       let levelUpReward: any = null;
 
       if (leveledUp) {
-        // Create user level record
-        await this.prisma.userLevel.create({
-          data: {
-            userId,
-            levelId: newLevel,
-            xpEarned: newXpEarned,
-          },
-        });
+        await this.seedDefaultLevels();
 
-        // Get level rewards
-        const level = await this.prisma.level.findUnique({
+        // Ensure level record exists for newLevel so FK never fails
+        let level = await this.prisma.level.findUnique({
           where: { levelNumber: newLevel },
         });
+
+        if (!level) {
+          level = await this.prisma.level.create({
+            data: {
+              levelNumber: newLevel,
+              name: `Cấp độ ${newLevel}`,
+              description: `Đạt mốc ${currentLevelXp} XP`,
+              xpRequired: currentLevelXp,
+              icon: "⭐",
+              color: "blue",
+              rewards: JSON.stringify({ points: newLevel * 10 }),
+            },
+          });
+        }
+
+        // Upsert user level record safely using actual level.id
+        const existingUserLevel = await this.prisma.userLevel.findFirst({
+          where: { userId, levelId: level.id },
+        });
+        if (!existingUserLevel) {
+          await this.prisma.userLevel.create({
+            data: {
+              userId,
+              levelId: level.id,
+              xpEarned: newXpEarned,
+            },
+          });
+        }
 
         if (level?.rewards) {
           levelUpReward = JSON.parse(level.rewards);
@@ -182,6 +203,8 @@ export class LevelsService {
    */
   async getUserLevelInfo(userId: number) {
     try {
+      await this.seedDefaultLevels();
+
       const userProfile = await this.prisma.userProfile.findUnique({
         where: { userId },
       });
@@ -192,10 +215,11 @@ export class LevelsService {
 
       const currentLevelXp = this.getXpForLevel(userProfile.level);
       const nextLevelXp = this.getXpForLevel(userProfile.level + 1);
-      const xpProgress = userProfile.totalXpEarned - currentLevelXp;
-      const xpProgressPercent = nextLevelXp > currentLevelXp 
-        ? Math.round((xpProgress / (nextLevelXp - currentLevelXp)) * 100)
+      const xpProgress = Math.max(0, userProfile.totalXpEarned - currentLevelXp);
+      const xpProgressPercent = nextLevelXp > currentLevelXp
+        ? Math.min(100, Math.round((xpProgress / (nextLevelXp - currentLevelXp)) * 100))
         : 100;
+      const computedXpToNext = Math.max(0, nextLevelXp - userProfile.totalXpEarned);
 
       // Get current level details
       const currentLevel = await this.prisma.level.findUnique({
@@ -216,16 +240,21 @@ export class LevelsService {
         orderBy: { levelId: "desc" },
       });
 
-      return {
-        success: true,
+      const payload = {
         currentLevel: userProfile.level,
         totalXp: userProfile.totalXpEarned,
         currentXp: userProfile.xp,
-        xpToNextLevel: userProfile.xpToNextLevel,
+        xpToNextLevel: computedXpToNext,
         xpProgress: xpProgressPercent,
         currentLevelInfo: currentLevel,
         nextLevelInfo: nextLevel,
         achievedLevels: userLevels,
+      };
+
+      return {
+        success: true,
+        ...payload,
+        data: payload,
       };
     } catch (error) {
       console.error("Error fetching user level info:", error);
@@ -238,6 +267,7 @@ export class LevelsService {
    */
   async getAllLevels() {
     try {
+      await this.seedDefaultLevels();
       const levels = await this.prisma.level.findMany({
         where: { isActive: true },
         orderBy: { levelNumber: "asc" },

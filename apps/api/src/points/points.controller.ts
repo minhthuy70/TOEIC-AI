@@ -24,6 +24,26 @@ export class PointsController {
     }
   }
 
+  @Get("balance")
+  async getPointsBalance(@Req() req: any) {
+    try {
+      const userId = req.user.userId;
+      const statsRes = await this.pointsService.getPointsStats(userId);
+      return {
+        success: true,
+        balance: statsRes?.data?.currentBalance ?? 0,
+        totalEarned: statsRes?.data?.totalEarned ?? 0,
+        totalSpent: Math.max(0, (statsRes?.data?.totalEarned ?? 0) - (statsRes?.data?.currentBalance ?? 0)),
+      };
+    } catch (error) {
+      console.error("Get points balance error:", error);
+      throw new HttpException(
+        { message: error.message || "Internal server error", statusCode: 500 },
+        HttpStatus.INTERNAL_SERVER_ERROR
+      );
+    }
+  }
+
   @Get("history")
   async getPointsHistory(
     @Req() req: any,

@@ -526,7 +526,7 @@ export default function DashboardPage() {
                     </div>
                     <p className="text-xs text-zinc-300 leading-relaxed">{daily.upcomingReviews.message}</p>
                   </div>
-                  <Link href="/dashboard/vocabulary/review" className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg transition shrink-0">
+                  <Link href="/dashboard/review" className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-bold text-xs shadow-lg transition shrink-0">
                     <span>Ôn ngay</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </Link>
