@@ -102,16 +102,6 @@ export class AdminVocabularyController {
     };
   }
 
-  // 3. Get Detail
-  @Get(":id")
-  async getDetail(@Param("id") id: string) {
-    const item = await this.prisma.vocabulary.findUnique({
-      where: { id: parseInt(id, 10) },
-    });
-    if (!item) throw new NotFoundException("Không tìm thấy từ vựng");
-    return item;
-  }
-
   // 4. Edit Vocabulary
   @Patch(":id")
   async updateVocabulary(@Param("id") id: string, @Body() body: any) {
@@ -374,5 +364,17 @@ export class AdminVocabularyController {
         ].filter(Boolean),
       })),
     };
+  }
+
+  // 3. Get Detail (kept after static GET routes to avoid route shadowing)
+  @Get(":id")
+  async getDetail(@Param("id") id: string) {
+    const numericId = parseInt(id, 10);
+    if (Number.isNaN(numericId)) throw new NotFoundException("Không tìm thấy từ vựng");
+    const item = await this.prisma.vocabulary.findUnique({
+      where: { id: numericId },
+    });
+    if (!item) throw new NotFoundException("Không tìm thấy từ vựng");
+    return item;
   }
 }

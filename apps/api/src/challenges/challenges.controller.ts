@@ -158,8 +158,14 @@ export class ChallengesController {
 
   @Get(":id")
   async getChallengeDetails(@Param("id") id: string) {
+    const challengeId = parseInt(id, 10);
+    if (!Number.isInteger(challengeId) || challengeId <= 0) {
+      throw new HttpException(
+        { message: "ID thử thách không hợp lệ", statusCode: 400 },
+        HttpStatus.BAD_REQUEST
+      );
+    }
     try {
-      const challengeId = parseInt(id);
       return this.challengesService.getChallengeDetails(challengeId);
     } catch (error) {
       console.error("Get challenge details error:", error);

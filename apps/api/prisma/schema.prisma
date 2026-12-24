@@ -1062,3 +1062,33 @@ model NotificationPreference {
 
   @@map("notification_preferences")
 }
+
+model error_logs {
+  id               Int       @id @default(autoincrement())
+  user_id          Int
+  question_id      Int?
+  question_text    String?   @db.Text
+  passage          String?   @db.Text
+  image_url        String?   @db.VarChar(500)
+  audio_url        String?   @db.VarChar(500)
+  part             Int       @default(1) @db.SmallInt
+  user_answer      String?   @db.VarChar(50)
+  correct_answer   String    @db.VarChar(50)
+  options          Json?
+  explanation      String?   @db.Text
+  error_type       String    @default("grammar") @db.VarChar(50)
+  status           String    @default("active") @db.VarChar(20)
+  user_note        String?   @db.Text
+  frequency        Int       @default(1)
+  last_occurred_at DateTime? @default(now()) @db.Timestamptz(6)
+  created_at       DateTime? @default(now()) @db.Timestamptz(6)
+  updated_at       DateTime? @default(now()) @db.Timestamptz(6)
+  source_type      String?   @default("mock_test") @db.VarChar(50)
+  source_id        Int?
+
+  @@index([user_id], map: "idx_error_logs_user")
+  @@index([status], map: "idx_error_logs_status")
+  @@index([error_type], map: "idx_error_logs_type")
+  @@index([part], map: "idx_error_logs_part")
+  @@map("error_logs")
+}

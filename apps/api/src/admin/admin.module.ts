@@ -12,7 +12,6 @@ import { PrismaModule } from "../prisma/prisma.module";
 @Module({
   imports: [PrismaModule],
   controllers: [
-    AdminController,
     AdminVocabularyController,
     AdminQuestionsController,
     AdminTestsController,
@@ -20,6 +19,7 @@ import { PrismaModule } from "../prisma/prisma.module";
     AdminUsersManageController,
     AdminSystemAnalyticsController,
     AdminSystemSettingsController,
+    AdminController,
   ],
 })
 export class AdminModule {}

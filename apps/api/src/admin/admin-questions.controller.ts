@@ -216,14 +216,6 @@ export class AdminQuestionsController {
     };
   }
 
-  // 3. Get Detail
-  @Get(":id")
-  async getDetail(@Param("id") id: string) {
-    const item = this.mockQuestions.find((q) => q.id === parseInt(id, 10));
-    if (!item) throw new NotFoundException("Không tìm thấy câu hỏi");
-    return item;
-  }
-
   // 4. Edit Question
   @Patch(":id")
   async updateQuestion(@Param("id") id: string, @Body() body: any) {
@@ -405,5 +397,15 @@ export class AdminQuestionsController {
         },
       ],
     };
+  }
+
+  // 3. Get Detail (kept after static GET routes to avoid route shadowing)
+  @Get(":id")
+  async getDetail(@Param("id") id: string) {
+    const numericId = parseInt(id, 10);
+    if (Number.isNaN(numericId)) throw new NotFoundException("Không tìm thấy câu hỏi");
+    const item = this.mockQuestions.find((q) => q.id === numericId);
+    if (!item) throw new NotFoundException("Không tìm thấy câu hỏi");
+    return item;
   }
 }
