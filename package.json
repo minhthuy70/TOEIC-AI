@@ -1,0 +1,17 @@
+{
+  "name": "toeic-ai-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BELLA TOEIC-AI Fullstack Platform (NestJS + Next.js + PostgreSQL)",
+  "scripts": {
+    "restore-db": "node scripts/restore-db.js",
+    "prisma:generate": "npm exec --prefix apps/api -- prisma generate",
+    "build:api": "npm run build --prefix apps/api",
+    "build:web": "npm run build --prefix apps/web",
+    "build": "npm run build:api && npm run build:web",
+    "dev:api": "npm run start:dev --prefix apps/api",
+    "dev:web": "npm run dev --prefix apps/web",
+    "start:api": "npm run start:prod --prefix apps/api",
+    "start:web": "npm run start --prefix apps/web"
+  }
+}
