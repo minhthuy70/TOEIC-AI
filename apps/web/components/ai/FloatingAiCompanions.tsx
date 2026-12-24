@@ -8,6 +8,7 @@ import {
   sendAiChat,
   type AiChatMessage,
   type AiSuggestionLink,
+  type MascotSnapshot,
   type MascotTip,
 } from "@/services/ai";
 import {
@@ -15,8 +16,10 @@ import {
   ChevronDown,
   MessageCircleHeart,
   Minimize2,
+  RotateCcw,
   Send,
   Sparkles,
+  Volume2,
 } from "lucide-react";
 
 function BellaMascotSvg({ happy }: { happy?: boolean }) {
@@ -224,16 +227,17 @@ export default function FloatingAiCompanions() {
   ]);
   const [tipIndex, setTipIndex] = useState(0);
   const [showBubble, setShowBubble] = useState(true);
+  const [snapshot, setSnapshot] = useState<MascotSnapshot | null>(null);
 
-  const [messages, setMessages] = useState<ChatItem[]>([
-    {
-      id: "welcome-1",
-      role: "assistant",
-      companion: "bella",
-      content:
-        "Xin chào! Mình là **BELLA AI** cùng bạn đồng hành **Mochi** 🐾. Hỏi mình bất kỳ điều gì về từ vựng TOEIC, ngữ pháp Part 5–6, mẹo Listening/Reading hoặc lộ trình học nhé!",
-    },
-  ]);
+  const WELCOME_MESSAGE: ChatItem = {
+    id: "welcome-1",
+    role: "assistant",
+    companion: "bella",
+    content:
+      "Xin chào! Mình là **BELLA AI** cùng bạn đồng hành **Mochi** 🐾. Hỏi mình bất kỳ điều gì về từ vựng TOEIC, ngữ pháp Part 5–6, mẹo Listening/Reading hoặc lộ trình học nhé!",
+  };
+
+  const [messages, setMessages] = useState<ChatItem[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
   const scrollRef = useRef<HTMLDivElement | null>(null);
@@ -263,6 +267,9 @@ export default function FloatingAiCompanions() {
         if (mounted && res?.success && Array.isArray(res.tips) && res.tips.length > 0) {
           setTips(res.tips);
           setTipIndex(0);
+        }
+        if (mounted && res?.snapshot) {
+          setSnapshot(res.snapshot);
         }
       })
       .catch(() => {
@@ -346,6 +353,22 @@ export default function FloatingAiCompanions() {
     }
   };
 
+  const speakMessage = (raw: string) => {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+    try {
+      window.speechSynthesis.cancel();
+      const plain = raw.replace(/\*\*|_|`/g, "").slice(0, 260);
+      const utter = new SpeechSynthesisUtterance(plain);
+      utter.lang = /^[a-zA-Z0-9\s.,!?'-]+$/.test(plain) ? "en-US" : "vi-VN";
+      utter.rate = 0.98;
+      window.speechSynthesis.speak(utter);
+    } catch {}
+  };
+
+  const handleResetChat = () => {
+    setMessages([{ ...WELCOME_MESSAGE, id: `welcome-${Date.now()}` }]);
+  };
+
   const currentTip = tips[tipIndex] || tips[0];
 
   if (minimized) {
@@ -423,6 +446,14 @@ export default function FloatingAiCompanions() {
 
               <button
                 type="button"
+                onClick={handleResetChat}
+                className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
+                title="Cuộc trò chuyện mới"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
                 onClick={() => setChatOpen(false)}
                 className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-zinc-800 transition"
                 title="Đóng hộp chat"
@@ -431,6 +462,14 @@ export default function FloatingAiCompanions() {
               </button>
             </div>
           </div>
+
+          {snapshot && (
+            <div className="flex items-center justify-between gap-2 px-4 py-1.5 bg-zinc-950/70 border-b border-zinc-800/70 text-[10px] text-zinc-400">
+              <span>🔥 Streak: <strong className="text-orange-400">{snapshot.streak ?? 0}d</strong></span>
+              <span>📚 Cần ôn: <strong className="text-amber-400">{snapshot.dueVocabCount ?? 0} từ</strong></span>
+              <span>🎯 {snapshot.currentScore ?? 0}/{snapshot.targetScore ?? 650}</span>
+            </div>
+          )}
 
           {/* Messages */}
           <div
@@ -450,9 +489,19 @@ export default function FloatingAiCompanions() {
                   }`}
                 >
                   {m.role === "assistant" && (
-                    <div className="flex items-center gap-1 mb-1 text-[10px] font-bold text-amber-300">
-                      <Sparkles className="w-3 h-3" />
-                      <span>{m.companion === "mochi" ? "Mochi 🐾" : "BELLA 🤖"}</span>
+                    <div className="flex items-center justify-between gap-2 mb-1 text-[10px] font-bold text-amber-300">
+                      <span className="inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3" />
+                        <span>{m.companion === "mochi" ? "Mochi 🐾" : "BELLA 🤖"}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => speakMessage(m.content)}
+                        className="text-zinc-400 hover:text-white p-0.5 rounded transition"
+                        title="Nghe đọc nội dung"
+                      >
+                        <Volume2 className="w-3 h-3" />
+                      </button>
                     </div>
                   )}
                   <div>{renderSimpleMarkdown(m.content)}</div>

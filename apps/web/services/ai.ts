@@ -24,9 +24,19 @@ export interface MascotTip {
   actionHref?: string;
 }
 
+export interface MascotSnapshot {
+  name?: string;
+  streak?: number;
+  dueVocabCount?: number;
+  activeErrorCount?: number;
+  currentScore?: number;
+  targetScore?: number;
+}
+
 export interface MascotTipsResponse {
   success: boolean;
   tips: MascotTip[];
+  snapshot?: MascotSnapshot | null;
 }
 
 export async function sendAiChat(payload: {
