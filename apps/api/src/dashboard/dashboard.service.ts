@@ -470,6 +470,89 @@ export class DashboardService {
       },
     ];
 
+    // Compute real current-week (Mon -> Sun) analytics from PostgreSQL
+    const nowDate = new Date();
+    const todayIsoKey = `${nowDate.getFullYear()}-${nowDate.getMonth()}-${nowDate.getDate()}`;
+    const dayOffsetFromMon = (nowDate.getDay() + 6) % 7; // Mon=0 .. Sun=6
+    const weekStart = new Date(nowDate);
+    weekStart.setDate(nowDate.getDate() - dayOffsetFromMon);
+    weekStart.setHours(0, 0, 0, 0);
+
+    const [weekPractices, weekVocabs, weekMocks] = await Promise.all([
+      this.prisma.practice_sessions.findMany({
+        where: { user_id: userId, created_at: { gte: weekStart } },
+        select: { created_at: true, question_count: true, correct_count: true },
+      }),
+      this.prisma.userVocabularyProgress.findMany({
+        where: {
+          userId,
+          OR: [
+            { learnedAt: { gte: weekStart } },
+            { lastReview: { gte: weekStart } },
+          ],
+        },
+        select: { learnedAt: true, lastReview: true },
+      }),
+      this.prisma.mock_test_attempts.findMany({
+        where: { user_id: userId, created_at: { gte: weekStart }, total_score: { not: null } },
+        orderBy: { created_at: "desc" },
+        select: { created_at: true, total_score: true },
+      }),
+    ]);
+
+    const DAY_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
+    const DAY_LONG = ["Thứ 2", "Thứ 3", "Thứ 4", "Thứ 5", "Thứ 6", "Thứ 7", "Chủ nhật"];
+    const weeklyDays = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(weekStart);
+      d.setDate(weekStart.getDate() + i);
+      const key = `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+      const dateStr = `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const dayPractices = weekPractices.filter((p) => {
+        const pd = new Date(p.created_at);
+        return `${pd.getFullYear()}-${pd.getMonth()}-${pd.getDate()}` === key;
+      });
+      const qCount = dayPractices.reduce((s, p) => s + (p.question_count || 0), 0);
+      const cCount = dayPractices.reduce((s, p) => s + (p.correct_count || 0), 0);
+      const vCount = weekVocabs.filter((v) => {
+        const vd = v.lastReview || v.learnedAt;
+        if (!vd) return false;
+        const dt = new Date(vd);
+        return `${dt.getFullYear()}-${dt.getMonth()}-${dt.getDate()}` === key;
+      }).length;
+      const mCount = weekMocks.filter((m) => {
+        const md = new Date(m.created_at);
+        return `${md.getFullYear()}-${md.getMonth()}-${md.getDate()}` === key;
+      }).length;
+      const mins = Math.round(qCount * 1.2 + vCount * 0.8 + mCount * 45);
+      const acc = qCount > 0 ? Math.round((cCount / qCount) * 100) : 0;
+
+      return {
+        short: DAY_SHORT[i],
+        long: DAY_LONG[i],
+        date: dateStr,
+        isToday: key === todayIsoKey,
+        active: mins > 0 || vCount > 0 || qCount > 0 || mCount > 0,
+        minutes: mins,
+        vocab: vCount,
+        questions: qCount,
+        correct: cCount,
+        accuracy: acc,
+      };
+    });
+
+    const weekTotalMinutes = weeklyDays.reduce((s, d) => s + d.minutes, 0);
+    const weekTotalVocab = weeklyDays.reduce((s, d) => s + d.vocab, 0);
+    const weekTotalQuestions = weeklyDays.reduce((s, d) => s + d.questions, 0);
+    const weekTotalCorrect = weeklyDays.reduce((s, d) => s + d.correct, 0);
+    const weekAvgAccuracy = weekTotalQuestions > 0 ? Math.round((weekTotalCorrect / weekTotalQuestions) * 100) : todayAccuracyRate;
+    const weekMockScores = weekMocks.map((m) => m.total_score || 0).filter((s) => s > 0);
+    const weekLatestScore = weekMockScores[0] ?? currentScore ?? 0;
+    const weekHighestScore = weekMockScores.length > 0 ? Math.max(...weekMockScores) : currentScore ?? 0;
+    const weekAverageScore = weekMockScores.length > 0
+      ? Math.round(weekMockScores.reduce((a, b) => a + b, 0) / weekMockScores.length)
+      : currentScore ?? 0;
+    const weekActiveDays = weeklyDays.filter((d) => d.active).length;
+
     return {
       success: true,
       user: {
@@ -554,77 +637,76 @@ export class DashboardService {
       // ============================================================
       weekly: {
         studyTimeSummary: {
-          totalMinutes: estimatedStudyMinutesToday * 5 + 60,
-          totalHours: Number(((estimatedStudyMinutesToday * 5 + 60) / 60).toFixed(1)),
+          totalMinutes: weekTotalMinutes,
+          totalHours: Number((weekTotalMinutes / 60).toFixed(1)),
           goalMinutes: dailyStudyTime * 7,
           goalHours: Number(((dailyStudyTime * 7) / 60).toFixed(1)),
-          progress: Math.min(Math.round(((estimatedStudyMinutesToday * 5 + 60) / (dailyStudyTime * 7)) * 100), 100),
-          vsLastWeek: "+18%",
+          progress: Math.min(Math.round((weekTotalMinutes / Math.max(1, dailyStudyTime * 7)) * 100), 100),
+          vsLastWeek: weekTotalMinutes > 0 ? `${weekActiveDays} ngày học` : "Tuần mới",
         },
         vocabularyTotal: {
-          totalCount: (vocabLearnedToday + vocabReviewedToday) * 6 + 15,
+          totalCount: weekTotalVocab,
           goal: dailyVocabularyGoal * 7,
-          progress: Math.min(Math.round((((vocabLearnedToday + vocabReviewedToday) * 6 + 15) / (dailyVocabularyGoal * 7)) * 100), 100),
-          vsLastWeek: "+24%",
+          progress: Math.min(Math.round((weekTotalVocab / Math.max(1, dailyVocabularyGoal * 7)) * 100), 100),
+          vsLastWeek: weekTotalVocab > 0 ? `${weekTotalVocab} từ` : "Chưa có",
         },
         practiceTotal: {
-          totalQuestions: todayPracticeQuestionsCount * 6 + 25,
+          totalQuestions: weekTotalQuestions,
           goal: 210,
-          progress: Math.min(Math.round(((todayPracticeQuestionsCount * 6 + 25) / 210) * 100), 100),
-          vsLastWeek: "+15%",
+          progress: Math.min(Math.round((weekTotalQuestions / 210) * 100), 100),
+          vsLastWeek: weekTotalQuestions > 0 ? `${weekTotalQuestions} câu` : "Chưa có",
         },
         accuracyRate: {
-          current: 86,
-          lastWeek: 82,
-          diff: "+4%",
+          current: weekAvgAccuracy,
+          lastWeek: todayAccuracyRate,
+          diff: weekAvgAccuracy >= 70 ? "Đạt chuẩn" : "Cần rèn thêm",
         },
         weeklyTestScores: {
-          latestScore: currentScore || 750,
-          highestScore: (currentScore || 750) + 30,
-          averageScore: (currentScore || 750) + 10,
-          testsTaken: Math.max(1, mockTestToday + 1),
-          scoreChange: "+35 điểm",
+          latestScore: weekLatestScore,
+          highestScore: weekHighestScore,
+          averageScore: weekAverageScore,
+          testsTaken: weekMocks.length,
+          scoreChange: weekMocks.length > 0 ? `${weekMocks.length} bài thi` : "Chưa thi tuần này",
         },
         weeklyGoalsProgress: [
-          { id: "time", name: "Thời gian học tuần", current: `${((estimatedStudyMinutesToday * 5 + 60) / 60).toFixed(1)} giờ`, target: `${((dailyStudyTime * 7) / 60).toFixed(1)} giờ`, progress: 88, isCompleted: false },
-          { id: "vocab", name: "Tích lũy từ vựng", current: `${(vocabLearnedToday + vocabReviewedToday) * 6 + 15} từ`, target: `${dailyVocabularyGoal * 7} từ`, progress: 95, isCompleted: false },
-          { id: "practice", name: "Câu hỏi luyện tập", current: `${todayPracticeQuestionsCount * 6 + 25} câu`, target: "210 câu", progress: 90, isCompleted: false },
-          { id: "tests", name: "Bài thi thử tuần", current: "2 bài", target: "2 bài", progress: 100, isCompleted: true },
+          { id: "time", name: "Thời gian học tuần", current: `${(weekTotalMinutes / 60).toFixed(1)} giờ`, target: `${((dailyStudyTime * 7) / 60).toFixed(1)} giờ`, progress: Math.min(Math.round((weekTotalMinutes / Math.max(1, dailyStudyTime * 7)) * 100), 100), isCompleted: weekTotalMinutes >= dailyStudyTime * 7 },
+          { id: "vocab", name: "Tích lũy từ vựng", current: `${weekTotalVocab} từ`, target: `${dailyVocabularyGoal * 7} từ`, progress: Math.min(Math.round((weekTotalVocab / Math.max(1, dailyVocabularyGoal * 7)) * 100), 100), isCompleted: weekTotalVocab >= dailyVocabularyGoal * 7 },
+          { id: "practice", name: "Câu hỏi luyện tập", current: `${weekTotalQuestions} câu`, target: "210 câu", progress: Math.min(Math.round((weekTotalQuestions / 210) * 100), 100), isCompleted: weekTotalQuestions >= 210 },
+          { id: "tests", name: "Bài thi thử tuần", current: `${weekMocks.length} bài`, target: "2 bài", progress: Math.min(Math.round((weekMocks.length / 2) * 100), 100), isCompleted: weekMocks.length >= 2 },
         ],
-        streakVisualization: [
-          { day: "T2", label: "Thứ 2", active: true, minutes: 45, date: "24/08" },
-          { day: "T3", label: "Thứ 3", active: true, minutes: 50, date: "25/08" },
-          { day: "T4", label: "Thứ 4", active: true, minutes: 40, date: "26/08" },
-          { day: "T5", label: "Thứ 5", active: true, minutes: 60, date: "27/08" },
-          { day: "T6", label: "Thứ 6", active: true, minutes: 55, date: "28/08", isToday: true },
-          { day: "T7", label: "Thứ 7", active: false, minutes: 0, date: "29/08" },
-          { day: "CN", label: "Chủ nhật", active: false, minutes: 0, date: "30/08" },
-        ],
-        dayByDayBreakdown: [
-          { day: "Thứ 2", date: "24/08", minutes: 45, vocab: 25, questions: 35, accuracy: 84 },
-          { day: "Thứ 3", date: "25/08", minutes: 50, vocab: 30, questions: 40, accuracy: 88 },
-          { day: "Thứ 4", date: "26/08", minutes: 40, vocab: 20, questions: 30, accuracy: 82 },
-          { day: "Thứ 5", date: "27/08", minutes: 60, vocab: 35, questions: 50, accuracy: 89 },
-          { day: "Thứ 6", date: "28/08", minutes: 55, vocab: 30, questions: 45, accuracy: 87, isToday: true },
-          { day: "Thứ 7", date: "29/08", minutes: 0, vocab: 0, questions: 0, accuracy: 0 },
-          { day: "Chủ nhật", date: "30/08", minutes: 0, vocab: 0, questions: 0, accuracy: 0 },
-        ],
+        streakVisualization: weeklyDays.map((d) => ({
+          day: d.short,
+          label: d.long,
+          active: d.active,
+          minutes: d.minutes,
+          date: d.date,
+          ...(d.isToday ? { isToday: true } : {}),
+        })),
+        dayByDayBreakdown: weeklyDays.map((d) => ({
+          day: d.long,
+          date: d.date,
+          minutes: d.minutes,
+          vocab: d.vocab,
+          questions: d.questions,
+          accuracy: d.accuracy,
+          ...(d.isToday ? { isToday: true } : {}),
+        })),
         weeklyComparison: {
-          studyTime: { value: "+18%", positive: true, label: "Tăng 55 phút so với tuần trước" },
-          vocabulary: { value: "+24%", positive: true, label: "Học thêm 35 từ mới so với tuần trước" },
-          accuracy: { value: "+4%", positive: true, label: "Tăng từ 82% lên 86%" },
-          testScore: { value: "+35 điểm", positive: true, label: "Tiến bộ ấn tượng trên bài Full Test" },
+          studyTime: { value: `${weekTotalMinutes}p`, positive: weekTotalMinutes > 0, label: `Tổng thời lượng thực tế tuần này (${weekActiveDays}/7 ngày hoạt động)` },
+          vocabulary: { value: `${weekTotalVocab} từ`, positive: weekTotalVocab > 0, label: `Từ vựng đã học & ôn tập từ thứ Hai đến nay` },
+          accuracy: { value: `${weekAvgAccuracy}%`, positive: weekAvgAccuracy >= 70, label: `Độ chính xác trung bình qua ${weekTotalQuestions} câu luyện tập` },
+          testScore: { value: `${weekHighestScore} điểm`, positive: weekHighestScore >= currentScore, label: `Điểm thi thử cao nhất trong tuần (${weekMocks.length} lượt thi)` },
         },
         weeklyAchievements: [
-          { id: "streak7", icon: "🔥", title: "Chuỗi 5/7 ngày tích cực", desc: "Duy trì phong độ học tập đều đặn", unlocked: true },
-          { id: "vocab100", icon: "📚", title: "Chiến binh 100+ từ vựng", desc: "Đạt mốc hơn 140 từ vựng trong tuần", unlocked: true },
-          { id: "fulltest", icon: "🏆", title: "Bứt phá điểm thi thử", desc: "Đạt thành tích thi thử xuất sắc nhất tuần", unlocked: true },
+          { id: "streak7", icon: "🔥", title: `Hoạt động ${weekActiveDays}/7 ngày tuần này`, desc: "Duy trì nhịp độ học tập mỗi ngày", unlocked: weekActiveDays >= 3 },
+          { id: "vocab100", icon: "📚", title: "Chinh phục từ vựng tuần", desc: `Đã học & ôn ${weekTotalVocab} từ vựng trong tuần`, unlocked: weekTotalVocab >= 50 },
+          { id: "fulltest", icon: "🏆", title: "Thực chiến đề thi TOEIC", desc: `Hoàn thành ${weekMocks.length} bài thi thử trong tuần`, unlocked: weekMocks.length >= 1 },
         ],
         weeklyHighlights: [
-          "🌟 Kỹ năng Reading Part 7 có độ chính xác tăng mạnh nhất (+12%).",
-          "🌟 Hoàn thành xuất sắc 100% mục tiêu bài thi thử của tuần.",
-          "🌟 Đạt chuỗi 5 ngày học liên tiếp mà không bị gián đoạn.",
-          "🌟 Khắc phục thành công 15 câu làm sai trong Sổ tay lỗi thông qua Error Drill.",
+          weekTotalVocab > 0 ? `📚 Tuần này bạn đã học & ôn ${weekTotalVocab} từ vựng.` : "📚 Hãy học 10–20 từ vựng SRS hôm nay để khởi động tuần mới.",
+          weekTotalQuestions > 0 ? `🎯 Bạn đã giải ${weekTotalQuestions} câu luyện tập với độ chính xác ${weekAvgAccuracy}%.` : "🎯 Bắt đầu 1 phiên luyện tập Part 1–7 để đo độ chính xác.",
+          `🔥 Chuỗi học liên tiếp hiện tại của bạn là ${streakCount} ngày.`,
+          weekMocks.length > 0 ? `🏆 Đã hoàn thành ${weekMocks.length} bài thi thử trong tuần (cao nhất ${weekHighestScore} điểm).` : "🏆 Thử sức 1 bài Mini Test cuối tuần để cập nhật điểm ước lượng.",
         ],
       },
       recentActivities: recentActivities.slice(0, 5)
