@@ -1315,11 +1315,11 @@ export class DashboardService {
       const goal = await this.prisma.goal.create({
         data: {
           userId,
-          type: goalData.type,
-          targetValue: goalData.targetValue,
+          type: goalData.type || goalData.goalType || 'study_time',
+          targetValue: Number(goalData.targetValue) || 10,
           deadline: goalData.deadline ? new Date(goalData.deadline) : null,
-          title: goalData.title,
-          description: goalData.description,
+          title: goalData.title || 'Mục tiêu học tập',
+          description: goalData.description ?? null,
           progress: 0,
           status: 'on_track',
         },
